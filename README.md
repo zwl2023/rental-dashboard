@@ -1,7 +1,8 @@
-# 🏡 四合院房间出租可视化系统 (Siheyuan Rental Dashboard)
+<img width="1198" height="739" alt="image" src="https://github.com/user-attachments/assets/5737a0bc-9afd-4e18-8476-8dfbec6735b5" /># 🏡 四合院房间出租可视化系统 (Siheyuan Rental Dashboard)
 
 一个基于原生 HTML、Tailwind CSS 和 Chart.js 构建的**四合院房态及租赁数据可视化大屏**。界面采用现代暗色玻璃拟态风格，提供直观的房态平面图、运营数据图表以及实时的租约预警提醒，适合用于民宿管理、房屋租赁展示或数据看板演示。
-
+## 🔗 在线预览
+👉 [点击这里查看在线演示 (Live Demo)](https://zwl2023.github.io/rental-dashboard/)
 ## 📸 界面预览
 
 - **左侧：** 运营数据总览（入住率、空置率等）、房型出租占比环形图。
