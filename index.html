@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>四合院房间出租可视化系统</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --color-rentable: #10b981;
+      --color-due7: #f59e0b;
+      --color-overdue: #ef4444;
+      --color-locked: #9ca3af;
+      --panel-bg: rgba(15, 23, 42, 0.85);
+    }
+
+    body {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      min-height: 100vh;
+    }
+
+    .panel {
+      background: var(--panel-bg);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      border-radius: 1rem;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(10px);
+    }
+
+    .room {
+      position: relative;
+      border-radius: 0.5rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 0.75rem;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      overflow: hidden;
+    }
+
+    .room:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      z-index: 10;
+    }
+
+    .room.locked::after {
+      content: "🔒";
+      position: absolute;
+      top: 4px;
+      right: 6px;
+      font-size: 0.7rem;
+      opacity: 0.9;
+    }
+
+    .room .room-no {
+      font-weight: 700;
+      font-size: 0.85rem;
+      margin-bottom: 2px;
+    }
+
+    .room .room-type {
+      font-size: 0.65rem;
+      opacity: 0.9;
+    }
+
+    .floor-btn {
+      transition: all 0.2s;
+    }
+
+    .floor-btn.active {
+      background: #3b82f6;
+      color: white;
+      box-shadow: 0 0 12px rgba(59, 130, 246, 0.5);
+    }
+
+    .stat-card {
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      border-radius: 0.75rem;
+      padding: 1rem;
+      transition: transform 0.2s;
+    }
+
+    .stat-card:hover {
+      transform: translateY(-2px);
+      background: rgba(30, 41, 59, 0.8);
+    }
+
+    .legend-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 6px;
+    }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .modal.show {
+      display: flex;
+    }
+
+    .modal-content {
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 1rem;
+      width: 90%;
+      max-width: 520px;
+      max-height: 85vh;
+      overflow-y: auto;
+      padding: 1.5rem;
+      box-shadow: 0 25px 80px rgba(0, 0, 0, 0.6);
+    }
+
+    .tab-btn {
+      padding: 0.5rem 1rem;
+      border-bottom: 2px solid transparent;
+      color: #94a3b8;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      color: #3b82f6;
+      border-bottom-color: #3b82f6;
+    }
+
+    .floor-plan {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      grid-template-rows: repeat(5, 1fr);
+      gap: 0.5rem;
+      width: 100%;
+      max-height: 420px;
+      aspect-ratio: 7 / 5;
+      margin: 0 auto;
+    }
+
+    .yard {
+      grid-column: 3 / span 3;
+      grid-row: 3 / span 1;
+      background: repeating-linear-gradient(
+        45deg,
+        rgba(16, 185, 129, 0.08),
+        rgba(16, 185, 129, 0.08) 10px,
+        rgba(16, 185, 129, 0.15) 10px,
+        rgba(16, 185, 129, 0.15) 20px
+      );
+      border: 2px dashed rgba(16, 185, 129, 0.35);
+      border-radius: 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #34d399;
+      font-weight: 600;
+      pointer-events: none;
+    }
+
+    .badge {
+      font-size: 0.65rem;
+      padding: 0.1rem 0.35rem;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.35);
+      margin-top: 4px;
+    }
+
+    .warning-item {
+      border-left: 3px solid transparent;
+      transition: all 0.2s;
+    }
+
+    .warning-item:hover {
+      background: rgba(51, 65, 85, 0.5);
+    }
+
+    .scroll-area {
+      max-height: 320px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .scroll-area::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .notification-icon {
+      position: relative;
+      cursor: pointer;
+      padding: 0.5rem;
+      border-radius: 0.5rem;
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      transition: all 0.2s;
+    }
+
+    .notification-icon:hover {
+      background: rgba(51, 65, 85, 0.8);
+    }
+
+    .notification-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #ef4444;
+      color: white;
+      font-size: 0.65rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .notification-dropdown {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 320px;
+      max-height: 400px;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 0.75rem;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      z-index: 40;
+      display: none;
+      overflow-y: auto;
+    }
+
+    .notification-dropdown.show {
+      display: block;
+    }
+
+    .notification-dropdown::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .notification-dropdown::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 3px;
+    }
+
+    .notification-header {
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .notification-item {
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      transition: background 0.2s;
+    }
+
+    .notification-item:hover {
+      background: rgba(30, 41, 59, 0.6);
+    }
+
+    .notification-item:last-child {
+      border-bottom: none;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.5rem 0.75rem;
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      border-radius: 0.5rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .stat-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .stat-mini {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.5rem 0.25rem;
+      background: rgba(30, 41, 59, 0.6);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      border-radius: 0.5rem;
+      text-align: center;
+    }
+
+    .stat-mini .label {
+      font-size: 0.65rem;
+      color: #94a3b8;
+      margin-bottom: 1px;
+    }
+
+    .stat-mini .value {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body class="p-3">
+
+    <header class="mb-2 flex items-center justify-between">
+    <div>
+      <h1 class="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-emerald-400">
+        四合院租赁看板
+      </h1>
+      <p class="text-slate-400 text-sm mt-1">Siheyuan Room Rental Visualization Dashboard</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="notification-icon" id="notification-btn">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-300"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+        <span class="notification-badge" id="notification-badge">0</span>
+        <div class="notification-dropdown" id="notification-dropdown">
+          <div class="notification-header">
+            <span>系统提醒</span>
+            <span class="text-xs text-slate-400" id="notification-count">0 条</span>
+          </div>
+          <div id="notification-list"></div>
+        </div>
+      </div>
+      <div class="text-sm text-slate-400" id="current-time"></div>
+    </div>
+  </header>
+
+  <main class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+    <!-- 左侧栏：运营数据总览 -->
+    <section class="lg:col-span-3 space-y-3">
+      <div class="panel p-3">
+        <h2 class="text-base font-semibold mb-2 flex items-center">
+          <span class="w-1 h-4 bg-blue-500 rounded-full mr-2"></span>
+          运营数据总览
+        </h2>
+        <div class="grid grid-cols-4 gap-2 mb-2">
+          <div class="stat-mini">
+            <span class="label">总房间</span>
+            <span class="value text-white" id="total-rooms">28</span>
+          </div>
+          <div class="stat-mini">
+            <span class="label">在租</span>
+            <span class="value text-emerald-400" id="rented-rooms">18</span>
+          </div>
+          <div class="stat-mini">
+            <span class="label">空置</span>
+            <span class="value text-slate-400" id="empty-rooms">6</span>
+          </div>
+          <div class="stat-mini">
+            <span class="label">待续租</span>
+            <span class="value text-amber-400" id="renew-rooms">4</span>
+          </div>
+        </div>
+        <div class="stat-row">
+          <span class="text-xs text-slate-400">整体入住率</span>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-blue-400" id="occupancy-rate">64.3%</span>
+            <div class="w-20 bg-slate-700 h-1.5 rounded-full">
+              <div class="bg-blue-500 h-1.5 rounded-full" id="occupancy-bar" style="width: 64.3%"></div>
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 mb-2">
+          <div class="stat-row mb-0">
+            <span class="text-xs text-slate-400">一层入住率</span>
+            <span class="font-bold text-indigo-400" id="floor1-rate">68.2%</span>
+          </div>
+          <div class="stat-row mb-0">
+            <span class="text-xs text-slate-400">二层入住率</span>
+            <span class="font-bold text-indigo-400" id="floor2-rate">58.3%</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="stat-row mb-0">
+            <span class="text-xs text-slate-400">本月新增</span>
+            <span class="font-bold text-emerald-400">+3</span>
+          </div>
+          <div class="stat-row mb-0">
+            <span class="text-xs text-slate-400">本月到期</span>
+            <span class="font-bold text-rose-400">-2</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel p-3">
+        <h2 class="text-base font-semibold mb-2 flex items-center">
+          <span class="w-1 h-4 bg-emerald-500 rounded-full mr-2"></span>
+          房型出租占比
+        </h2>
+        <div class="relative h-40">
+          <canvas id="roomTypeChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中间栏：四合院平面示意图 -->
+    <section class="lg:col-span-6 space-y-4">
+      <div class="panel p-3 flex flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-lg font-semibold flex items-center">
+            <span class="w-1 h-5 bg-emerald-500 rounded-full mr-2"></span>
+            四合院平面示意图
+          </h2>
+          <div class="flex bg-slate-800 rounded-lg p-1">
+            <button class="floor-btn px-4 py-1.5 text-sm rounded-md active" data-floor="1">一层平面图</button>
+            <button class="floor-btn px-4 py-1.5 text-sm rounded-md" data-floor="2">二层平面图</button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-center gap-4 text-xs mb-2 flex-wrap">
+          <span class="flex items-center"><i class="legend-dot" style="background: var(--color-rentable)"></i>可出租</span>
+          <span class="flex items-center"><i class="legend-dot" style="background: var(--color-due7)"></i>7日内到期</span>
+          <span class="flex items-center"><i class="legend-dot" style="background: var(--color-overdue)"></i>到期/逾期</span>
+          <span class="flex items-center"><i class="legend-dot" style="background: var(--color-locked)"></i>空置（加锁）</span>
+        </div>
+
+        <div class="w-full">
+          <div id="floor-plan" class="floor-plan"></div>
+        </div>
+
+        <div class="mt-2 text-xs text-slate-500 text-center">
+          点击色块可查看房间详情、照片/视频及出租信息
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧栏：待办预警分类清单 -->
+    <section class="lg:col-span-3 space-y-3">
+      <div class="panel p-3">
+        <h2 class="text-base font-semibold mb-2 flex items-center">
+          <span class="w-1 h-4 bg-rose-500 rounded-full mr-2"></span>
+          租赁到期预警
+        </h2>
+        <div class="grid grid-cols-3 gap-2 mb-3">
+          <div class="stat-card text-center p-2">
+            <div class="text-xs text-slate-400">逾期</div>
+            <div class="text-xl font-bold text-red-500" id="overdue-count">2</div>
+          </div>
+          <div class="stat-card text-center p-2">
+            <div class="text-xs text-slate-400">临近到期</div>
+            <div class="text-xl font-bold text-amber-500" id="due7-count">4</div>
+          </div>
+          <div class="stat-card text-center p-2">
+            <div class="text-xs text-slate-400">待出租</div>
+            <div class="text-xl font-bold text-emerald-500" id="for-rent-count">6</div>
+          </div>
+        </div>
+
+        <h3 class="text-sm font-medium text-slate-300 mb-2">出租房间列表</h3>
+        <div class="scroll-area space-y-2" id="room-list">
+          <!-- 动态生成 -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 房间详情弹窗 -->
+  <div id="room-modal" class="modal">
+    <div class="modal-content">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <h3 class="text-xl font-bold" id="modal-title">房间详情</h3>
+          <p class="text-sm text-slate-400" id="modal-subtitle"></p>
+        </div>
+        <button id="close-modal" class="text-slate-400 hover:text-white text-2xl">&times;</button>
+      </div>
+
+      <div class="flex gap-4 border-b border-slate-700 mb-4">
+        <button class="tab-btn active" data-tab="info">基本信息</button>
+        <button class="tab-btn" data-tab="media">照片/视频</button>
+        <button class="tab-btn" data-tab="rent">出租信息</button>
+      </div>
+
+      <div id="tab-info" class="tab-content space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="stat-card"><span class="text-slate-400 text-xs">房间编号</span><div class="font-semibold" id="info-no"></div></div>
+          <div class="stat-card"><span class="text-slate-400 text-xs">房间类型</span><div class="font-semibold" id="info-type"></div></div>
+          <div class="stat-card"><span class="text-slate-400 text-xs">面积</span><div class="font-semibold" id="info-area"></div></div>
+          <div class="stat-card"><span class="text-slate-400 text-xs">朝向</span><div class="font-semibold" id="info-direction"></div></div>
+        </div>
+        <div class="stat-card">
+          <span class="text-slate-400 text-xs">配套设施</span>
+          <div class="mt-1 flex flex-wrap gap-2" id="info-facilities"></div>
+        </div>
+        <div class="stat-card">
+          <span class="text-slate-400 text-xs">状态说明</span>
+          <div class="mt-1" id="info-status"></div>
+        </div>
+      </div>
+
+      <div id="tab-media" class="tab-content hidden space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="aspect-video bg-slate-800 rounded-lg flex items-center justify-center text-slate-500 text-sm">房间照片 1</div>
+          <div class="aspect-video bg-slate-800 rounded-lg flex items-center justify-center text-slate-500 text-sm">房间照片 2</div>
+          <div class="aspect-video bg-slate-800 rounded-lg flex items-center justify-center text-slate-500 text-sm">视频预览</div>
+          <div class="aspect-video bg-slate-800 rounded-lg flex items-center justify-center text-slate-500 text-sm">全景图</div>
+        </div>
+      </div>
+
+      <div id="tab-rent" class="tab-content hidden space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="stat-card"><span class="text-slate-400 text-xs">月租金</span><div class="font-semibold text-emerald-400" id="rent-price"></div></div>
+          <div class="stat-card"><span class="text-slate-400 text-xs">押金</span><div class="font-semibold" id="rent-deposit"></div></div>
+          <div class="stat-card"><span class="text-slate-400 text-xs">当前租客</span><div class="font-semibold" id="rent-tenant"></div></div>
+          <div class="stat-card"><span class="text-slate-400 text-xs">租约到期日</span><div class="font-semibold" id="rent-due"></div></div>
+        </div>
+        <div class="stat-card">
+          <span class="text-slate-400 text-xs">备注</span>
+          <div class="mt-1 text-sm text-slate-300">租金可按月/季度支付，长租可议价。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 模拟房间数据
+    const roomTypes = ["正房", "东厢房", "西厢房", "倒座房", "耳房", "后罩房"];
+    const directions = ["坐北朝南", "坐东朝西", "坐西朝东", "坐南朝北", "朝东", "朝西"];
+    const facilitiesList = ["独立卫浴", "空调", "地暖", "WiFi", "衣柜", "书桌", "小厨房", "洗衣机"];
+
+    function randomPick(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function randomSubset(arr, count) {
+      const shuffled = [...arr].sort(() => 0.5 - Math.random());
+      return shuffled.slice(0, count);
+    }
+
+    function generateRooms(floor) {
+      const rooms = [];
+      const layout = [
+        { type: "后罩房", count: 2, status: "locked" },
+        { type: "正房", count: 5, status: "rented" },
+        { type: "东厢房", count: 3, status: "rented" },
+        { type: "西厢房", count: 3, status: "rented" },
+        { type: "倒座房", count: 4, status: "mixed" },
+        { type: "耳房", count: 2, status: "rentable" },
+      ];
+
+      let no = floor === 1 ? 101 : 201;
+      layout.forEach(group => {
+        for (let i = 0; i < group.count; i++) {
+          let status;
+          if (group.status === "mixed") {
+            const r = Math.random();
+            if (r < 0.25) status = "rentable";
+            else if (r < 0.45) status = "due7";
+            else if (r < 0.6) status = "overdue";
+            else status = "locked";
+          } else if (group.status === "locked") {
+            status = "locked";
+          } else if (group.status === "rentable") {
+            status = "rentable";
+          } else {
+            const r = Math.random();
+            if (r < 0.2) status = "rentable";
+            else if (r < 0.45) status = "due7";
+            else if (r < 0.6) status = "overdue";
+            else status = "locked";
+          }
+
+          const dueOffset = status === "due7" ? Math.floor(Math.random() * 7) : (status === "overdue" ? -Math.floor(Math.random() * 15 + 1) : null);
+          const dueDate = dueOffset !== null ? new Date(Date.now() + dueOffset * 24 * 60 * 60 * 1000).toISOString().split("T")[0] : null;
+
+          rooms.push({
+            id: no,
+            no: `${no}`,
+            type: group.type,
+            floor: floor,
+            status: status,
+            area: Math.floor(Math.random() * 30 + 18) + "㎡",
+            direction: randomPick(directions),
+            facilities: randomSubset(facilitiesList, Math.floor(Math.random() * 3 + 3)),
+            price: Math.floor(Math.random() * 2500 + 2500),
+            deposit: "押一付三",
+            tenant: status === "rentable" || status === "locked" ? "—" : randomPick(["张先生", "李女士", "王先生", "赵女士", "刘先生", "陈先生"]),
+            dueDate: dueDate,
+            daysToDue: dueOffset,
+            description: "传统四合院格局，采光良好，装修精致，适合居住或小型办公。"
+          });
+          no++;
+        }
+      });
+      return rooms;
+    }
+
+    const rooms = [...generateRooms(1), ...generateRooms(2)];
+
+    const statusMap = {
+      rentable: { label: "可出租", color: "#10b981", text: "#ffffff" },
+      due7: { label: "7日内到期", color: "#f59e0b", text: "#ffffff" },
+      overdue: { label: "到期/逾期", color: "#ef4444", text: "#ffffff" },
+      locked: { label: "空置", color: "#9ca3af", text: "#ffffff" }
+    };
+
+    let currentFloor = 1;
+
+    function renderFloorPlan(floor) {
+      const container = document.getElementById("floor-plan");
+      container.innerHTML = "";
+      const floorRooms = rooms.filter(r => r.floor === floor);
+
+      // 庭院
+      const yard = document.createElement("div");
+      yard.className = "yard";
+      yard.innerHTML = "庭 院";
+      container.appendChild(yard);
+
+      // 按照四合院方位摆放（简化版）
+      // 后罩房/正房在上（北），东西厢房在左右，倒座房在下（南），耳房在角落
+      const positions = [
+        // 第一行：后罩房 + 正房
+        { ids: floor === 1 ? [101, 102] : [201, 202], row: "1 / 2", colStart: 3 },
+        // 第二行：正房
+        { ids: floor === 1 ? [103, 104, 105] : [203, 204, 205], row: "2 / 3", colStart: 2 },
+        // 左列：东厢房
+        { ids: floor === 1 ? [106, 107, 108] : [206, 207, 208], col: "1 / 2", rowStart: 2, vertical: true },
+        // 右列：西厢房
+        { ids: floor === 1 ? [109, 110, 111] : [209, 210, 211], col: "7 / 8", rowStart: 2, vertical: true },
+        // 第五行：倒座房 + 耳房
+        { ids: floor === 1 ? [112, 113, 114, 115] : [212, 213, 214, 215], row: "5 / 6", colStart: 1 },
+        // 耳房（剩余）
+        { ids: floor === 1 ? [116, 117] : [216, 217], row: "5 / 6", colStart: 5 },
+      ];
+
+      positions.forEach(pos => {
+        pos.ids.forEach((id, idx) => {
+          const room = floorRooms.find(r => r.id === id);
+          if (!room) return;
+          const el = document.createElement("div");
+          el.className = `room ${room.status === "locked" ? "locked" : ""}`;
+          const style = statusMap[room.status];
+          el.style.background = style.color;
+          el.style.color = style.text;
+          if (pos.vertical) {
+            el.style.gridColumn = pos.col;
+            el.style.gridRow = `${pos.rowStart + idx} / ${pos.rowStart + idx + 1}`;
+          } else {
+            el.style.gridRow = pos.row;
+            el.style.gridColumn = `${pos.colStart + idx} / ${pos.colStart + idx + 1}`;
+          }
+          el.innerHTML = `
+            <div class="room-no">${room.no}</div>
+            <div class="room-type">${room.type}</div>
+            <div class="badge">${style.label}</div>
+          `;
+          el.addEventListener("click", () => openModal(room));
+          container.appendChild(el);
+        });
+      });
+    }
+
+    function updateStats() {
+      const total = rooms.length;
+      const rented = rooms.filter(r => r.status === "rented" || r.status === "due7" || r.status === "overdue").length;
+      const empty = rooms.filter(r => r.status === "locked").length;
+      const renew = rooms.filter(r => r.status === "due7").length;
+      const rate = ((rented / total) * 100).toFixed(1);
+
+      document.getElementById("total-rooms").textContent = total;
+      document.getElementById("rented-rooms").textContent = rented;
+      document.getElementById("empty-rooms").textContent = empty;
+      document.getElementById("renew-rooms").textContent = renew;
+      document.getElementById("occupancy-rate").textContent = rate + "%";
+      document.getElementById("occupancy-bar").style.width = rate + "%";
+
+      const f1 = rooms.filter(r => r.floor === 1);
+      const f1Rented = f1.filter(r => r.status !== "locked" && r.status !== "rentable").length;
+      const f1Rate = ((f1Rented / f1.length) * 100).toFixed(1);
+
+      const f2 = rooms.filter(r => r.floor === 2);
+      const f2Rented = f2.filter(r => r.status !== "locked" && r.status !== "rentable").length;
+      const f2Rate = ((f2Rented / f2.length) * 100).toFixed(1);
+
+      document.getElementById("floor1-rate").textContent = f1Rate + "%";
+      document.getElementById("floor2-rate").textContent = f2Rate + "%";
+
+      document.getElementById("overdue-count").textContent = rooms.filter(r => r.status === "overdue").length;
+      document.getElementById("due7-count").textContent = rooms.filter(r => r.status === "due7").length;
+      document.getElementById("for-rent-count").textContent = rooms.filter(r => r.status === "rentable").length;
+    }
+
+    function renderRoomList() {
+      const list = document.getElementById("room-list");
+      list.innerHTML = "";
+      const sorted = [...rooms]
+        .filter(r => r.status !== "locked")
+        .sort((a, b) => {
+          const da = a.daysToDue === null ? 999 : a.daysToDue;
+          const db = b.daysToDue === null ? 999 : b.daysToDue;
+          return da - db;
+        });
+
+      sorted.forEach(room => {
+        let borderColor = "#64748b";
+        let daysText = "";
+        if (room.status === "overdue") {
+          borderColor = "#ef4444";
+          daysText = `逾期 ${Math.abs(room.daysToDue)} 天`;
+        } else if (room.status === "due7") {
+          borderColor = "#f59e0b";
+          daysText = `剩 ${room.daysToDue} 天到期`;
+        } else if (room.status === "rentable") {
+          borderColor = "#10b981";
+          daysText = "可出租";
+        }
+
+        const item = document.createElement("div");
+        item.className = "warning-item p-2.5 rounded-lg bg-slate-800/50 cursor-pointer";
+        item.style.borderLeftColor = borderColor;
+        item.innerHTML = `
+          <div class="flex justify-between items-center">
+            <div>
+              <div class="font-semibold text-sm">${room.no} · ${room.type}</div>
+              <div class="text-xs text-slate-400">${room.tenant} · ${room.area}</div>
+            </div>
+            <div class="text-xs font-medium" style="color:${borderColor}">${daysText}</div>
+          </div>
+        `;
+        item.addEventListener("click", () => openModal(room));
+        list.appendChild(item);
+      });
+    }
+
+    function renderAlerts() {
+      const list = document.getElementById("notification-list");
+      const badge = document.getElementById("notification-badge");
+      const count = document.getElementById("notification-count");
+      list.innerHTML = "";
+      const overdue = rooms.filter(r => r.status === "overdue");
+      const due7 = rooms.filter(r => r.status === "due7");
+      const total = overdue.length + due7.length;
+
+      badge.textContent = total;
+      badge.style.display = total > 0 ? "flex" : "none";
+      count.textContent = `${total} 条`;
+
+      if (total === 0) {
+        list.innerHTML = `<div class="notification-item text-slate-500 text-sm">暂无预警提醒</div>`;
+        return;
+      }
+
+      overdue.forEach(r => {
+        const div = document.createElement("div");
+        div.className = "notification-item text-sm";
+        div.innerHTML = `<div class="text-red-300 font-medium">⚠️ ${r.no} 已逾期</div><div class="text-xs text-slate-400 mt-0.5">已逾期 ${Math.abs(r.daysToDue)} 天，请及时联系租客处理。</div>`;
+        list.appendChild(div);
+      });
+
+      due7.forEach(r => {
+        const div = document.createElement("div");
+        div.className = "notification-item text-sm";
+        div.innerHTML = `<div class="text-amber-300 font-medium">⏰ ${r.no} 临近到期</div><div class="text-xs text-slate-400 mt-0.5">租约将在 ${r.daysToDue} 天内到期，请提前沟通续租事宜。</div>`;
+        list.appendChild(div);
+      });
+    }
+
+    const notificationBtn = document.getElementById("notification-btn");
+    const notificationDropdown = document.getElementById("notification-dropdown");
+
+    notificationBtn.addEventListener("click", e => {
+      e.stopPropagation();
+      notificationDropdown.classList.toggle("show");
+    });
+
+    document.addEventListener("click", e => {
+      if (!notificationBtn.contains(e.target)) {
+        notificationDropdown.classList.remove("show");
+      }
+    });
+
+    let typeChart;
+    function renderChart() {
+      const ctx = document.getElementById("roomTypeChart").getContext("2d");
+      const data = [
+        rooms.filter(r => r.status === "rented").length,
+        rooms.filter(r => r.status === "rentable").length,
+        rooms.filter(r => r.status === "due7").length,
+        rooms.filter(r => r.status === "overdue").length,
+        rooms.filter(r => r.status === "locked").length
+      ];
+
+      if (typeChart) typeChart.destroy();
+      typeChart = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+          labels: ["已出租", "可出租", "7日内到期", "到期/逾期", "空置"],
+          datasets: [{
+            data: data,
+            backgroundColor: ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#9ca3af"],
+            borderWidth: 0,
+            hoverOffset: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: "65%",
+          plugins: {
+            legend: {
+              position: "bottom",
+              labels: { color: "#cbd5e1", font: { size: 11 }, boxWidth: 10 }
+            }
+          }
+        }
+      });
+    }
+
+    function openModal(room) {
+      document.getElementById("modal-title").textContent = `${room.no} ${room.type}`;
+      document.getElementById("modal-subtitle").textContent = `${room.floor}层 · ${room.area} · ${statusMap[room.status].label}`;
+      document.getElementById("info-no").textContent = room.no;
+      document.getElementById("info-type").textContent = room.type;
+      document.getElementById("info-area").textContent = room.area;
+      document.getElementById("info-direction").textContent = room.direction;
+      document.getElementById("info-status").textContent = `当前状态：${statusMap[room.status].label}。${room.description}`;
+      document.getElementById("info-facilities").innerHTML = room.facilities.map(f => `<span class="px-2 py-0.5 bg-slate-700 rounded text-xs">${f}</span>`).join("");
+      document.getElementById("rent-price").textContent = `¥${room.price}/月`;
+      document.getElementById("rent-deposit").textContent = room.deposit;
+      document.getElementById("rent-tenant").textContent = room.tenant;
+      document.getElementById("rent-due").textContent = room.dueDate || "—";
+
+      // 默认显示基本信息
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelector('[data-tab="info"]').classList.add("active");
+      document.querySelectorAll(".tab-content").forEach(c => c.classList.add("hidden"));
+      document.getElementById("tab-info").classList.remove("hidden");
+
+      document.getElementById("room-modal").classList.add("show");
+    }
+
+    function closeModal() {
+      document.getElementById("room-modal").classList.remove("show");
+    }
+
+    document.querySelectorAll(".floor-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".floor-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFloor = parseInt(btn.dataset.floor);
+        renderFloorPlan(currentFloor);
+      });
+    });
+
+    document.getElementById("close-modal").addEventListener("click", closeModal);
+    document.getElementById("room-modal").addEventListener("click", e => {
+      if (e.target.id === "room-modal") closeModal();
+    });
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        document.querySelectorAll(".tab-content").forEach(c => c.classList.add("hidden"));
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.remove("hidden");
+      });
+    });
+
+    function updateTime() {
+      const now = new Date();
+      document.getElementById("current-time").textContent = now.toLocaleString("zh-CN", {
+        year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+      });
+    }
+
+    // 初始化
+    renderFloorPlan(1);
+    updateStats();
+    renderRoomList();
+    renderAlerts();
+    renderChart();
+    updateTime();
+    setInterval(updateTime, 60000);
+  </script>
+</body>
+</html>
